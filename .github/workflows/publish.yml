@@ -1,0 +1,43 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  crear_imagen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Login a GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GH_TOKEN }}
+
+      - name: Build y push de la imagen
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/cesarivanhdezarroyo-maker/p5-docker:latest
+
+  desplegar:
+    needs: crear_imagen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy vía SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            echo ${{ secrets.GH_TOKEN }} | docker login ghcr.io -u cesarivanhdezarroyo-maker --password-stdin
+            docker pull ghcr.io/cesarivanhdezarroyo-maker/p5-docker:latest
+            docker stop p5-docker || true
+            docker rm p5-docker || true
+            docker run -d --name p5-docker -p 80:3000 ghcr.io/cesarivanhdezarroyo-maker/p5-docker:latest
